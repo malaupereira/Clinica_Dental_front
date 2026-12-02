@@ -200,7 +200,7 @@ export default function RegisterSale() {
 
   const calculateDiscountAmount = () => {
     if (discountType === 'percentage') {
-      return (calculateSubtotal() * discount) / 100;
+      return discount === 100 ? calculateSubtotal() : (calculateSubtotal() * discount) / 100;
     } else {
       return Math.min(discount, calculateSubtotal());
     }
@@ -265,12 +265,12 @@ export default function RegisterSale() {
       const currentSubtotal = calculateSubtotal();
       const currentDiscountAmount = calculateDiscountAmount();
       const currentTotal = Math.max(0, currentSubtotal - currentDiscountAmount);
-      if (currentTotal <= 0 || discount < 0 || (discountType === 'percentage' && discount > 100)) {
+      if (!Number.isFinite(currentTotal) || currentTotal < 0 || !Number.isFinite(discount) || discount < 0 || (discountType === 'percentage' && discount > 100)) {
         throw new Error('El total o descuento de la venta es inválido');
       }
       if (!user?.idUsuario) throw new Error('No se encontró el usuario autenticado');
 
-      if (paymentMethod === 'Mixto' && (Math.round((cashAmount + qrAmount) * 100) !== Math.round(currentTotal * 100))) {
+      if (currentTotal > 0 && paymentMethod === 'Mixto' && (Math.round((cashAmount + qrAmount) * 100) !== Math.round(currentTotal * 100))) {
         toast.error('La suma de efectivo y QR debe ser igual al total');
         return;
       }
@@ -305,8 +305,8 @@ export default function RegisterSale() {
         detalles: detalles,
         metodo_pago: paymentMethod,
         monto_total: Number(currentTotal.toFixed(2)),
-        monto_efectivo: Number((paymentMethod === 'QR' ? 0 : (paymentMethod === 'Mixto' ? cashAmount : currentTotal)).toFixed(2)),
-        monto_qr: Number((paymentMethod === 'Efectivo' ? 0 : (paymentMethod === 'Mixto' ? qrAmount : currentTotal)).toFixed(2)),
+        monto_efectivo: Number((currentTotal === 0 || paymentMethod === 'QR' ? 0 : (paymentMethod === 'Mixto' ? cashAmount : currentTotal)).toFixed(2)),
+        monto_qr: Number((currentTotal === 0 || paymentMethod === 'Efectivo' ? 0 : (paymentMethod === 'Mixto' ? qrAmount : currentTotal)).toFixed(2)),
         productos: productosData
       };
 
@@ -349,7 +349,7 @@ export default function RegisterSale() {
   };
 
   const displayProducts = searchQuery ? searchResults : [];
-  const canCompleteSale = cart.length > 0 && !cart.some(item => item.quantity <= 0) && total > 0 && cart.every(item => allProducts.some(p => p.id === item.productId));
+  const canCompleteSale = cart.length > 0 && !cart.some(item => item.quantity <= 0) && Number.isFinite(total) && total >= 0 && cart.every(item => allProducts.some(p => p.id === item.productId));
 
   // Función para obtener el nombre completo del producto con talla y color
   const getFullProductName = (product: Product) => {
@@ -652,7 +652,8 @@ export default function RegisterSale() {
                       <Input
                         type="number"
                         step="0.01"
-                        value={cashAmount || ''}
+                        value={total === 0 ? 0 : cashAmount || ''}
+                        disabled={total === 0}
                         onChange={(e) => handleCashAmountChange(parseFloat(e.target.value) || 0)}
                         placeholder="Monto en efectivo"
                         onWheel={(e) => e.currentTarget.blur()}
@@ -664,7 +665,8 @@ export default function RegisterSale() {
                       <Input
                         type="number"
                         step="0.01"
-                        value={qrAmount || ''}
+                        value={total === 0 ? 0 : qrAmount || ''}
+                        disabled={total === 0}
                         onChange={(e) => handleQrAmountChange(parseFloat(e.target.value) || 0)}
                         placeholder="Monto por QR"
                         onWheel={(e) => e.currentTarget.blur()}
@@ -735,7 +737,7 @@ export default function RegisterSale() {
               <div className="mt-2">
                 <strong>Método de pago:</strong> {paymentMethod}
                 {paymentMethod === 'Mixto' && (
-                  <span> (Efectivo: Bs. {cashAmount.toFixed(2)}, QR: Bs. {qrAmount.toFixed(2)})</span>
+                  <span> (Efectivo: Bs. {(total === 0 ? 0 : cashAmount).toFixed(2)}, QR: Bs. {(total === 0 ? 0 : qrAmount).toFixed(2)})</span>
                 )}
               </div>
             </AlertDialogDescription>
